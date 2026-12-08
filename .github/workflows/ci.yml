@@ -18,10 +18,19 @@ on:
         default: main
 
 jobs:
+  supply-chain-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/supply-chain-audit.py --root .
+
   # Les jobs se déclenchent selon des marqueurs dans le message de commit :
   # [repro], [placement], [fix], [cask]. workflow_dispatch lance tout.
   # Un tag v*, ou workflow_dispatch avec un tag, lance seulement la release.
   repro:
+    needs: supply-chain-audit
     if: github.ref_type == 'branch' && ((github.event_name == 'workflow_dispatch' && inputs.tag == '') || contains(github.event.head_commit.message, '[repro]'))
     strategy:
       fail-fast: false
@@ -35,9 +44,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: scripts/repro.sh "${{ matrix.meld.url }}" "${{ matrix.meld.label }}" "out"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: repro-${{ matrix.os }}-${{ matrix.meld.label }}
@@ -45,6 +54,7 @@ jobs:
 
   # Teste le Meld d'origine : l'échec du scénario « large » est le bug lui-même.
   placement:
+    needs: supply-chain-audit
     continue-on-error: true
     if: github.ref_type == 'branch' && ((github.event_name == 'workflow_dispatch' && inputs.tag == '') || contains(github.event.head_commit.message, '[placement]'))
     strategy:
@@ -59,16 +69,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: scripts/install.sh "${{ matrix.meld.url }}"
       - run: scripts/placement.sh /Applications/Meld.app "${{ matrix.meld.label }}" out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: placement-${{ matrix.os }}-${{ matrix.meld.label }}
           path: out/
 
   fix:
+    needs: supply-chain-audit
     if: github.ref_type == 'branch' && ((github.event_name == 'workflow_dispatch' && inputs.tag == '') || contains(github.event.head_commit.message, '[fix]'))
     strategy:
       fail-fast: false
@@ -89,20 +100,21 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: >
           scripts/repack.sh "${{ matrix.meld.url }}"
           "patches/${{ matrix.meld.patch }}"
           "out/${{ matrix.meld.label }}-fix-arm64.dmg"
           "${{ matrix.meld.code }}"
       - run: scripts/placement.sh /Applications/Meld.app "${{ matrix.meld.label }}-fix" out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: fix-${{ matrix.os }}-${{ matrix.meld.label }}
           path: out/
 
   cask:
+    needs: supply-chain-audit
     if: github.ref_type == 'branch' && ((github.event_name == 'workflow_dispatch' && inputs.tag == '') || contains(github.event.head_commit.message, '[cask]'))
     strategy:
       fail-fast: false
@@ -122,9 +134,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # le cask vit dans le tap : on teste la version publiée
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: azman0101/homebrew-tap
           ref: ${{ inputs.tap_ref || 'main' }}
@@ -136,7 +148,7 @@ jobs:
           "${{ matrix.cask.code }}"
       - run: scripts/test-cask.sh "tap/Casks/${{ matrix.cask.name }}.rb" "out/${{ matrix.cask.dmg }}"
       - run: scripts/placement.sh /Applications/Meld.app "${{ matrix.cask.name }}" out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: cask-${{ matrix.os }}-${{ matrix.cask.name }}
@@ -144,6 +156,7 @@ jobs:
 
   # Diagnostic plein écran / taille maximale : Meld d'origine et corrigé. N'échoue pas : lire window-size.txt.
   window:
+    needs: supply-chain-audit
     if: github.ref_type == 'branch' && contains(github.event.head_commit.message, '[window]')
     strategy:
       fail-fast: false
@@ -155,13 +168,13 @@ jobs:
     env:
       DMG: https://gitlab.com/api/v4/projects/51547804/packages/generic/meld_macos/3.22.3+105/Meld-3.22.3+105_arm64.dmg
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - if: matrix.variant == 'orig'
         run: scripts/install.sh "$DMG"
       - if: matrix.variant == 'fix'
         run: scripts/repack.sh "$DMG" patches/meld-3.22-window-placement.patch out/fix.dmg
       - run: rm -f out/*.dmg; scripts/window-size.sh /Applications/Meld.app "${{ matrix.variant }}" out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: window-${{ matrix.os }}-${{ matrix.variant }}
@@ -171,6 +184,7 @@ jobs:
   # et boutons de fenêtre : Meld d'origine, patch de main, patch de la branche.
   # N'échoue pas : lire display.txt.
   display:
+    needs: supply-chain-audit
     if: github.ref_type == 'branch' && contains(github.event.head_commit.message, '[display]')
     strategy:
       fail-fast: false
@@ -184,7 +198,7 @@ jobs:
     env:
       DMG: https://gitlab.com/api/v4/projects/51547804/packages/generic/meld_macos/3.22.3+105/Meld-3.22.3+105_arm64.dmg
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - if: matrix.variant == 'orig'
@@ -199,7 +213,7 @@ jobs:
       # un écran Retina à côté d'un écran 1x (macOS 26 seulement : l'écran 2x n'existe pas sur macOS 15)
       - run: VD_SCALE=2 scripts/display.sh /Applications/Meld.app "${{ matrix.variant }}-2x" out
       - run: scripts/window-size.sh /Applications/Meld.app "${{ matrix.variant }}" out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: display-${{ matrix.os }}-${{ matrix.variant }}
@@ -207,18 +221,19 @@ jobs:
 
   # Tag v<version Meld>-fix<n>, ex. v3.22.3+105-fix1 ou v3.24.1-fix1.
   release:
+    needs: supply-chain-audit
     if: github.ref_type == 'tag' || inputs.tag != ''
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: scripts/release.sh "$TAG"
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
           GH_TOKEN: ${{ github.token }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: release-${{ inputs.tag || github.ref_name }}
