@@ -131,6 +131,19 @@ artefacts `fix-*` et `cask-*` contiennent un DMG ; `repro-*` et
 
 ## Release
 
+Le job `build-release` vérifie les DMG avant montage et teste l'application
+avec un jeton en lecture seule. Seul le job `release`, sur un autre runner,
+peut publier. Il ne lance pas Meld.
+
+- Pour 3.22.3+105, le SHA-256 arm64 vient du cask officiel Homebrew.
+- Pour 3.24.1, définir la variable de dépôt GitHub Actions `MELD_3241_SHA256`
+  avec les 64 chiffres hexadécimaux minuscules du DMG arm64 GNOME, après
+  confirmation par une source indépendante du téléchargement. Sans cette
+  référence, la construction hybride s'arrête avant le montage.
+- Pour une nouvelle version, revoir les URL, les empreintes et la liste des
+  tags acceptés dans `scripts/release.sh`. Les jobs de diagnostic qui
+  téléchargent directement des DMG ne font pas ces contrôles.
+
 Pousser un tag `v<version de Meld>-fix<n>` publie le DMG corrigé en release
 GitHub (job `release`, `scripts/release.sh`) après les 4 scénarios de
 placement :
