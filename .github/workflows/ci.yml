@@ -17,6 +17,9 @@ on:
         required: false
         default: main
 
+permissions:
+  contents: read
+
 jobs:
   # Les jobs se déclenchent selon des marqueurs dans le message de commit :
   # [repro], [placement], [fix], [cask]. workflow_dispatch lance tout.
@@ -35,9 +38,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - run: scripts/repro.sh "${{ matrix.meld.url }}" "${{ matrix.meld.label }}" "out"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: repro-${{ matrix.os }}-${{ matrix.meld.label }}
@@ -59,10 +62,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - run: scripts/install.sh "${{ matrix.meld.url }}"
       - run: scripts/placement.sh /Applications/Meld.app "${{ matrix.meld.label }}" out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: placement-${{ matrix.os }}-${{ matrix.meld.label }}
@@ -89,14 +92,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - run: >
           scripts/repack.sh "${{ matrix.meld.url }}"
           "patches/${{ matrix.meld.patch }}"
           "out/${{ matrix.meld.label }}-fix-arm64.dmg"
           "${{ matrix.meld.code }}"
       - run: scripts/placement.sh /Applications/Meld.app "${{ matrix.meld.label }}-fix" out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: fix-${{ matrix.os }}-${{ matrix.meld.label }}
@@ -122,9 +125,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       # le cask vit dans le tap : on teste la version publiée
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: azman0101/homebrew-tap
           ref: ${{ inputs.tap_ref || 'main' }}
@@ -136,7 +139,7 @@ jobs:
           "${{ matrix.cask.code }}"
       - run: scripts/test-cask.sh "tap/Casks/${{ matrix.cask.name }}.rb" "out/${{ matrix.cask.dmg }}"
       - run: scripts/placement.sh /Applications/Meld.app "${{ matrix.cask.name }}" out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: cask-${{ matrix.os }}-${{ matrix.cask.name }}
@@ -155,13 +158,13 @@ jobs:
     env:
       DMG: https://gitlab.com/api/v4/projects/51547804/packages/generic/meld_macos/3.22.3+105/Meld-3.22.3+105_arm64.dmg
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - if: matrix.variant == 'orig'
         run: scripts/install.sh "$DMG"
       - if: matrix.variant == 'fix'
         run: scripts/repack.sh "$DMG" patches/meld-3.22-window-placement.patch out/fix.dmg
       - run: rm -f out/*.dmg; scripts/window-size.sh /Applications/Meld.app "${{ matrix.variant }}" out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: window-${{ matrix.os }}-${{ matrix.variant }}
@@ -184,7 +187,7 @@ jobs:
     env:
       DMG: https://gitlab.com/api/v4/projects/51547804/packages/generic/meld_macos/3.22.3+105/Meld-3.22.3+105_arm64.dmg
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
       - if: matrix.variant == 'orig'
@@ -199,27 +202,46 @@ jobs:
       # un écran Retina à côté d'un écran 1x (macOS 26 seulement : l'écran 2x n'existe pas sur macOS 15)
       - run: VD_SCALE=2 scripts/display.sh /Applications/Meld.app "${{ matrix.variant }}-2x" out
       - run: scripts/window-size.sh /Applications/Meld.app "${{ matrix.variant }}" out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: display-${{ matrix.os }}-${{ matrix.variant }}
           path: out/
 
   # Tag v<version Meld>-fix<n>, ex. v3.22.3+105-fix1 ou v3.24.1-fix1.
-  release:
+  build-release:
     if: github.ref_type == 'tag' || inputs.tag != ''
     runs-on: macos-15
     timeout-minutes: 30
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - run: scripts/release.sh "$TAG"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: scripts/release.sh "$TAG" build
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
-          GH_TOKEN: ${{ github.token }}
-      - uses: actions/upload-artifact@v4
+          MELD_3241_SHA256: ${{ vars.MELD_3241_SHA256 }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: release-${{ inputs.tag || github.ref_name }}
           path: out/
+          if-no-files-found: error
+
+  release:
+    needs: build-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-${{ inputs.tag || github.ref_name }}
+          path: out/
+      - run: scripts/release.sh "$TAG" publish
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
